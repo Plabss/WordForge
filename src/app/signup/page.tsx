@@ -7,6 +7,7 @@ import { AlertCircle, ArrowLeft, CheckCircle2, Cloud, Loader2 } from 'lucide-rea
 import { GoogleButton } from '@/components/auth/GoogleButton';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useWordForge } from '@/components/providers/WordForgeProvider';
+import { WordForgeLogo } from '@/components/ui/Logo';
 import { Button, Card } from '@/components/ui/primitives';
 
 function SignUpForm() {
@@ -103,9 +104,7 @@ function SignUpForm() {
 
       <Card className="p-6 sm:p-8 space-y-6">
         <div>
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-blue-600 font-editorial text-xl font-bold">
-            W
-          </div>
+          <WordForgeLogo size={40} />
           <h1 className="mt-4 font-editorial text-2xl font-semibold tracking-tight">
             Create your WordForge account
           </h1>

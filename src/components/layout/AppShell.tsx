@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useWordForge } from '@/components/providers/WordForgeProvider';
+import { WordForgeLogo } from '@/components/ui/Logo';
 import { updateSettings } from '@/lib/db';
 import { cn } from '@/lib/utils';
 
@@ -71,9 +72,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:flex">
         <div className="flex h-16 items-center justify-between px-5 border-b border-[var(--border-subtle)]">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white dark:bg-blue-600 font-editorial text-lg font-bold">
-              W
-            </div>
+            <WordForgeLogo size={36} />
             <div>
               <div className="text-sm font-semibold tracking-tight leading-none">
                 WordForge
@@ -189,9 +188,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile Top Header */}
       <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-4 backdrop-blur lg:hidden">
         <Link href="/" className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-white dark:bg-blue-600 font-editorial text-base font-bold">
-            W
-          </div>
+          <WordForgeLogo size={30} />
           <span className="text-sm font-semibold tracking-tight">WordForge</span>
         </Link>
         <div className="flex items-center gap-1.5">
