@@ -18,6 +18,7 @@ import type {
 interface WordForgeContextValue {
   ready: boolean;
   words: VocabWord[];
+  vocabSource: 'mongodb' | 'bundled';
   wordById: Record<string, VocabWord>;
   wordBySlug: Record<string, VocabWord>;
   progressMap: Record<string, WordProgress>;
@@ -36,7 +37,10 @@ export function WordForgeProvider({ children }: { children: React.ReactNode }) {
   const { user, syncNow } = useAuth();
   const [initialized, setInitialized] = useState(false);
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
+  const [baseWords, setBaseWords] = useState<VocabWord[]>(BARRONS_333_WORDS);
+  const [vocabSource, setVocabSource] = useState<'mongodb' | 'bundled'>('bundled');
   const lastSyncHashRef = useRef<string>('');
+  const lastUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -44,6 +48,24 @@ export function WordForgeProvider({ children }: { children: React.ReactNode }) {
       .catch(() => undefined)
       .finally(() => {
         if (active) setInitialized(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Load Barron's 333 vocabulary directly from MongoDB via /api/vocabulary
+  useEffect(() => {
+    let active = true;
+    fetch('/api/vocabulary', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { words?: VocabWord[]; source?: 'mongodb' | 'bundled' } | null) => {
+        if (!active || !data?.words?.length) return;
+        setBaseWords(data.words);
+        if (data.source) setVocabSource(data.source);
+      })
+      .catch(() => {
+        // Offline fallback keeps bundled 333 words seamlessly
       });
     return () => {
       active = false;
@@ -76,16 +98,16 @@ export function WordForgeProvider({ children }: { children: React.ReactNode }) {
     return () => media.removeEventListener('change', apply);
   }, [settings.theme]);
 
-  // Merge base 333 words with any user-imported custom overrides
+  // Merge MongoDB/base 333 words with any user-imported custom overrides
   const words = useMemo(() => {
-    if (!customWords || customWords.length === 0) return BARRONS_333_WORDS;
+    if (!customWords || customWords.length === 0) return baseWords;
     const merged = new Map<string, VocabWord>();
-    for (const w of BARRONS_333_WORDS) merged.set(w.id, w);
+    for (const w of baseWords) merged.set(w.id, w);
     for (const cw of customWords) merged.set(cw.id, cw);
     return Array.from(merged.values()).sort((a, b) =>
       a.original.word.localeCompare(b.original.word, 'en', { sensitivity: 'base' })
     );
-  }, [customWords]);
+  }, [baseWords, customWords]);
 
   const wordById = useMemo(
     () => Object.fromEntries(words.map((w) => [w.id, w])),
@@ -117,20 +139,33 @@ export function WordForgeProvider({ children }: { children: React.ReactNode }) {
     [words, progressList, reviewEvents, quizAttempts, studyLogs]
   );
 
-  // Debounced background cloud sync whenever authenticated user updates local IndexedDB data
+  // Debounced background cloud sync whenever authenticated user updates study data
   useEffect(() => {
-    if (!initialized || !user) return;
-    const fingerprint = `${progressList.length}:${reviewEvents.length}:${quizAttempts.length}:${studyLogs.length}:${settings.updatedAt}:${progressList.map((p) => p.updatedAt).slice(-5).join(',')}`;
-    if (!lastSyncHashRef.current) {
+    if (!initialized || !user) {
+      lastUserIdRef.current = null;
+      lastSyncHashRef.current = '';
+      return;
+    }
+
+    const fingerprint = `${progressList.length}:${reviewEvents.length}:${quizAttempts.length}:${studyLogs.length}:${settings.updatedAt}:${progressList
+      .map((p) => `${p.wordId}@${p.updatedAt}`)
+      .sort()
+      .slice(-10)
+      .join(',')}`;
+
+    // Reset baseline fingerprint when user logs in so initial cloud restore doesn't trigger a duplicate sync
+    if (lastUserIdRef.current !== user.id) {
+      lastUserIdRef.current = user.id;
       lastSyncHashRef.current = fingerprint;
       return;
     }
+
     if (fingerprint === lastSyncHashRef.current) return;
     lastSyncHashRef.current = fingerprint;
 
     const timer = setTimeout(() => {
       void syncNow({ silent: true });
-    }, 1800);
+    }, 1200);
 
     return () => clearTimeout(timer);
   }, [
@@ -147,6 +182,7 @@ export function WordForgeProvider({ children }: { children: React.ReactNode }) {
   const value: WordForgeContextValue = {
     ready: initialized,
     words,
+    vocabSource,
     wordById,
     wordBySlug,
     progressMap,

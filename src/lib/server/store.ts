@@ -1,13 +1,14 @@
 import fs from 'fs';
 import path from 'path';
 import { MongoClient, type Db } from 'mongodb';
+import { BARRONS_333_WORDS } from '@/data';
 import type {
   AuthTokenPurpose,
   AuthTokenRecord,
   StoredUserRecord,
   UserSyncDocument,
 } from '@/types/auth';
-import type { ExportBundle } from '@/types/vocab';
+import type { ExportBundle, VocabWord } from '@/types/vocab';
 
 export interface AuthDataStore {
   findUserByEmail(email: string): Promise<StoredUserRecord | null>;
@@ -23,6 +24,9 @@ export interface AuthDataStore {
 
   getUserSyncData(userId: string): Promise<UserSyncDocument | null>;
   saveUserSyncData(userId: string, bundle: ExportBundle): Promise<UserSyncDocument>;
+
+  getVocabularyWords(): Promise<{ words: VocabWord[]; source: 'mongodb' | 'bundled' }>;
+  upsertVocabularyWords(words: VocabWord[]): Promise<{ upserted: number; modified: number }>;
 }
 
 // ============================================================================
@@ -31,14 +35,15 @@ export interface AuthDataStore {
 
 let mongoClientPromise: Promise<MongoClient> | null = null;
 let mongoIndexesReady = false;
+let vocabSeedPromise: Promise<void> | null = null;
 
-async function getMongoDb(): Promise<Db> {
+export async function getMongoDb(): Promise<Db> {
   const uri = process.env.MONGODB_URI;
   if (!uri) {
     throw new Error('MONGODB_URI is not configured');
   }
   if (!mongoClientPromise) {
-    const client = new MongoClient(uri);
+    const client = new MongoClient(uri, { ignoreUndefined: true });
     mongoClientPromise = client.connect();
   }
   const client = await mongoClientPromise;
@@ -50,11 +55,44 @@ async function getMongoDb(): Promise<Db> {
       db.collection('users').createIndex({ id: 1 }, { unique: true }),
       db.collection('authTokens').createIndex({ tokenHash: 1 }, { unique: true }),
       db.collection('userSyncData').createIndex({ userId: 1 }, { unique: true }),
+      db.collection('vocabulary').createIndex({ id: 1 }, { unique: true }),
+      db.collection('vocabulary').createIndex({ slug: 1 }, { unique: true }),
     ]);
     mongoIndexesReady = true;
   }
 
   return db;
+}
+
+export async function ensureVocabularySeededInMongo(): Promise<{ total: number; seeded: boolean }> {
+  const db = await getMongoDb();
+  const collection = db.collection<VocabWord>('vocabulary');
+  const existingCount = await collection.countDocuments();
+  if (existingCount >= BARRONS_333_WORDS.length) {
+    return { total: existingCount, seeded: false };
+  }
+
+  if (!vocabSeedPromise) {
+    vocabSeedPromise = (async () => {
+      const ops = BARRONS_333_WORDS.map((word) => {
+        const clean = JSON.parse(JSON.stringify(word)) as VocabWord;
+        return {
+          updateOne: {
+            filter: { id: clean.id },
+            update: { $setOnInsert: clean },
+            upsert: true,
+          },
+        };
+      });
+      await collection.bulkWrite(ops, { ordered: false });
+    })().finally(() => {
+      vocabSeedPromise = null;
+    });
+  }
+
+  await vocabSeedPromise;
+  const finalCount = await collection.countDocuments();
+  return { total: finalCount, seeded: true };
 }
 
 class MongoAuthDataStore implements AuthDataStore {
@@ -146,9 +184,11 @@ class MongoAuthDataStore implements AuthDataStore {
 
   async saveUserSyncData(userId: string, bundle: ExportBundle): Promise<UserSyncDocument> {
     const db = await getMongoDb();
+    // Strip undefined keys cleanly before writing to MongoDB BSON
+    const cleanBundle = JSON.parse(JSON.stringify(bundle)) as ExportBundle;
     const doc: UserSyncDocument = {
       userId,
-      bundle,
+      bundle: cleanBundle,
       updatedAt: new Date().toISOString(),
     };
     await db.collection<UserSyncDocument>('userSyncData').updateOne(
@@ -161,6 +201,35 @@ class MongoAuthDataStore implements AuthDataStore {
       { $set: { lastSyncedAt: doc.updatedAt, updatedAt: doc.updatedAt } }
     );
     return doc;
+  }
+
+  async getVocabularyWords(): Promise<{ words: VocabWord[]; source: 'mongodb' | 'bundled' }> {
+    await ensureVocabularySeededInMongo();
+    const db = await getMongoDb();
+    const words = await db
+      .collection<VocabWord>('vocabulary')
+      .find({}, { projection: { _id: 0 } })
+      .sort({ 'original.index': 1 })
+      .toArray();
+    return { words, source: 'mongodb' };
+  }
+
+  async upsertVocabularyWords(
+    words: VocabWord[]
+  ): Promise<{ upserted: number; modified: number }> {
+    const db = await getMongoDb();
+    const ops = words.map((word) => {
+      const clean = JSON.parse(JSON.stringify(word)) as VocabWord;
+      return {
+        updateOne: {
+          filter: { id: clean.id },
+          update: { $set: clean },
+          upsert: true,
+        },
+      };
+    });
+    const res = await db.collection<VocabWord>('vocabulary').bulkWrite(ops, { ordered: false });
+    return { upserted: res.upsertedCount, modified: res.modifiedCount };
   }
 }
 
@@ -304,6 +373,16 @@ class LocalFileAuthDataStore implements AuthDataStore {
     }
     this.write(data);
     return doc;
+  }
+
+  async getVocabularyWords(): Promise<{ words: VocabWord[]; source: 'mongodb' | 'bundled' }> {
+    return { words: BARRONS_333_WORDS, source: 'bundled' };
+  }
+
+  async upsertVocabularyWords(
+    words: VocabWord[]
+  ): Promise<{ upserted: number; modified: number }> {
+    return { upserted: 0, modified: words.length };
   }
 }
 

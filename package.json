@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "validate:data": "tsx scripts/validate-dataset.ts"
+    "validate:data": "tsx scripts/validate-dataset.ts",
+    "seed:mongo": "tsx scripts/seed-mongodb.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

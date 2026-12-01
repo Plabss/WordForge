@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS } from '@/lib/db';
+import { DEFAULT_SETTINGS, importStudyBundle, db, resetAllProgress } from '@/lib/db';
+import { ExportBundleSchema } from '@/lib/schemas';
 import { createInitialProgress } from '@/lib/sm2';
 import { mergeStudyBundles } from '@/lib/sync-merge';
 import type { ExportBundle } from '@/types/vocab';
@@ -165,5 +166,43 @@ describe('Guest-to-Account & Cross-Device Sync Merge', () => {
     const secondPass = mergeStudyBundles(merged, merged);
     expect(secondPass.merged.reviewEvents).toHaveLength(2);
     expect(secondPass.merged.progress).toHaveLength(2);
+  });
+
+  it('restores progress cleanly when MongoDB BSON returns null for optional fields (logout -> login regression)', async () => {
+    await resetAllProgress();
+
+    // Simulate a MongoDB BSON document where undefined optional fields were stored as null
+    const mongoReturnedBundle = {
+      schemaVersion: 1,
+      exportedAt: '2026-12-02T02:00:00.000Z',
+      app: 'WordForge',
+      settings: { ...DEFAULT_SETTINGS, updatedAt: '2026-12-02T02:00:00.000Z' },
+      progress: [
+        {
+          ...createInitialProgress('b333-001-abate'),
+          status: 'review',
+          repetitions: 2,
+          intervalDays: 6,
+          totalReviews: 2,
+          correctReviews: 2,
+          userNote: null,
+          selfAssessment: null,
+        },
+      ],
+      reviewEvents: [],
+      quizAttempts: [],
+      studyLogs: [],
+      customWords: null,
+    };
+
+    const parsed = ExportBundleSchema.safeParse(mongoReturnedBundle);
+    expect(parsed.success).toBe(true);
+
+    const imported = await importStudyBundle(mongoReturnedBundle);
+    expect(imported.progressCount).toBe(1);
+
+    const restored = await db.progress.get('b333-001-abate');
+    expect(restored?.status).toBe('review');
+    expect(restored?.intervalDays).toBe(6);
   });
 });

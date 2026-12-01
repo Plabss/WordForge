@@ -15,8 +15,8 @@ import { useWordForge } from '@/components/providers/WordForgeProvider';
 import { Badge, Button, Card } from '@/components/ui/primitives';
 
 export default function AccountPage() {
-  const { user, loading, syncStatus, lastSyncedAt, syncNow, logout } = useAuth();
-  const { analytics } = useWordForge();
+  const { user, loading, syncStatus, lastSyncedAt, syncError, syncNow, logout } = useAuth();
+  const { analytics, vocabSource } = useWordForge();
 
   const [resending, setResending] = useState(false);
   const [resendInfo, setResendInfo] = useState<{ message: string; devUrl?: string } | null>(null);
@@ -150,10 +150,15 @@ export default function AccountPage() {
             <div className="flex items-center gap-2">
               <Cloud className="h-4 w-4 text-blue-600 dark:text-blue-400" />
               <h2 className="text-base font-semibold">Cross-Device Sync</h2>
+              <Badge tone={vocabSource === 'mongodb' ? 'emerald' : 'neutral'}>
+                {vocabSource === 'mongodb' ? 'MongoDB Connected' : 'Local Mode'}
+              </Badge>
             </div>
             <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
               {syncStatus === 'syncing'
                 ? 'Synchronizing your progress...'
+                : syncError
+                ? `Sync error: ${syncError}`
                 : lastSyncedAt
                 ? `Last synced: ${new Date(lastSyncedAt).toLocaleString()}`
                 : 'Ready to sync'}

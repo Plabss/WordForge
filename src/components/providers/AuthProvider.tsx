@@ -28,9 +28,13 @@ interface AuthContextValue {
   syncStatus: SyncStatus;
   lastSyncedAt: string | null;
   syncNotice: string | null;
+  syncError: string | null;
   clearSyncNotice: () => void;
   refreshUser: () => Promise<AuthUser | null>;
-  syncNow: (options?: { silent?: boolean }) => Promise<SyncMergeStats | null>;
+  syncNow: (options?: {
+    silent?: boolean;
+    force?: boolean;
+  }) => Promise<SyncMergeStats | null>;
   signInWithCredentials: (
     email: string,
     password: string
@@ -53,61 +57,84 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
-  const syncInFlight = useRef(false);
+  const inFlightPromiseRef = useRef<Promise<SyncMergeStats | null> | null>(null);
   const initialSyncedUserId = useRef<string | null>(null);
 
   const clearSyncNotice = useCallback(() => setSyncNotice(null), []);
 
   const syncNow = useCallback(
-    async (options: { silent?: boolean } = {}): Promise<SyncMergeStats | null> => {
-      if (syncInFlight.current) return null;
-      syncInFlight.current = true;
-      setSyncStatus('syncing');
-
-      try {
-        const localBundle = await exportAllData();
-        const res = await fetch('/api/sync', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ bundle: localBundle }),
-        });
-
-        if (!res.ok) {
-          throw new Error('Sync failed');
+    async (
+      options: { silent?: boolean; force?: boolean } = {}
+    ): Promise<SyncMergeStats | null> => {
+      // If a sync is already in flight, wait for it to finish instead of silently dropping!
+      if (inFlightPromiseRef.current) {
+        if (!options.force) {
+          return inFlightPromiseRef.current;
         }
-
-        const data = (await res.json()) as {
-          bundle: ExportBundle;
-          updatedAt: string;
-          stats: SyncMergeStats;
-        };
-
-        await importStudyBundle(data.bundle);
-        setLastSyncedAt(data.updatedAt);
-        setSyncStatus('synced');
-
-        if (!options.silent && data.stats.hadGuestData) {
-          setSyncNotice(
-            `Synced ${data.stats.progressMerged} words and ${data.stats.reviewsMerged} reviews safely to your account.`
-          );
-        }
-
-        return data.stats;
-      } catch (err) {
-        console.error('[AuthProvider.syncNow]', err);
-        setSyncStatus('error');
-        return null;
-      } finally {
-        syncInFlight.current = false;
+        await inFlightPromiseRef.current.catch(() => null);
       }
+
+      const run = (async (): Promise<SyncMergeStats | null> => {
+        setSyncStatus('syncing');
+        setSyncError(null);
+
+        try {
+          const localBundle = await exportAllData();
+          const res = await fetch('/api/sync', {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ bundle: localBundle }),
+          });
+
+          if (!res.ok) {
+            const errPayload = (await res.json().catch(() => ({}))) as { error?: string };
+            throw new Error(errPayload.error || `Sync failed (${res.status})`);
+          }
+
+          const data = (await res.json()) as {
+            bundle: ExportBundle;
+            updatedAt: string;
+            stats: SyncMergeStats;
+          };
+
+          await importStudyBundle(data.bundle);
+          setLastSyncedAt(data.updatedAt);
+          setSyncStatus('synced');
+
+          if (!options.silent && (data.stats.progressMerged > 0 || data.stats.reviewsMerged > 0)) {
+            setSyncNotice(
+              `Synced ${data.stats.progressMerged} words and ${data.stats.reviewsMerged} reviews with your account.`
+            );
+          }
+
+          return data.stats;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Unable to sync with cloud.';
+          console.error('[AuthProvider.syncNow]', err);
+          setSyncError(msg);
+          setSyncStatus('error');
+          return null;
+        } finally {
+          inFlightPromiseRef.current = null;
+        }
+      })();
+
+      inFlightPromiseRef.current = run;
+      return run;
     },
     []
   );
 
   const refreshUser = useCallback(async (): Promise<AuthUser | null> => {
     try {
-      const res = await fetch('/api/auth/me', { cache: 'no-store' });
+      const res = await fetch('/api/auth/me', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
       const data = (await res.json()) as {
         user: AuthUser | null;
         googleConfigured: boolean;
@@ -131,7 +158,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void refreshUser();
   }, [refreshUser]);
 
-  // Automatically migrate/merge guest data + pull cloud data once per authenticated session
+  // Automatically restore cloud data & merge any guest progress once per authenticated session
   useEffect(() => {
     if (!user) {
       initialSyncedUserId.current = null;
@@ -144,7 +171,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('synced') === 'google';
 
-    void syncNow({ silent: !isGoogleReturn });
+    void syncNow({ silent: !isGoogleReturn, force: true });
   }, [user, syncNow]);
 
   const signInWithCredentials = useCallback(
@@ -152,6 +179,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await fetch('/api/auth/login', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password }),
         });
@@ -159,9 +187,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!res.ok || !data.user) {
           return { ok: false, error: data.error || 'Invalid email or password.' };
         }
-        setUser(data.user);
         initialSyncedUserId.current = data.user.id;
-        await syncNow({ silent: false });
+        setUser(data.user);
+        await syncNow({ silent: false, force: true });
         return { ok: true };
       } catch {
         return { ok: false, error: 'Network error. Please try again.' };
@@ -175,6 +203,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await fetch('/api/auth/signup', {
           method: 'POST',
+          credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name, email, password }),
         });
@@ -186,9 +215,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!res.ok || !data.user) {
           return { ok: false, error: data.error || 'Unable to create account.' };
         }
-        setUser(data.user);
         initialSyncedUserId.current = data.user.id;
-        await syncNow({ silent: false });
+        setUser(data.user);
+        await syncNow({ silent: false, force: true });
         return { ok: true, devVerificationUrl: data.devVerificationUrl };
       } catch {
         return { ok: false, error: 'Network error. Please try again.' };
@@ -199,13 +228,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      // Flush latest progress to cloud before signing out so nothing is lost
+      // Force-flush latest progress to MongoDB before signing out so nothing is ever lost
       if (user) {
-        await syncNow({ silent: true });
+        await syncNow({ silent: true, force: true });
       }
-      await fetch('/api/auth/logout', { method: 'POST' });
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
     } finally {
-      // Clear local user-scoped data so another user on this browser never inherits it
+      // Clear local user-scoped cache so another user on this browser never inherits it
       await resetAllProgress();
       await db.customWords.clear();
       await db.settings.put({
@@ -216,6 +248,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLastSyncedAt(null);
       setSyncStatus('idle');
       setSyncNotice(null);
+      setSyncError(null);
       initialSyncedUserId.current = null;
       router.push('/login');
       router.refresh();
@@ -231,6 +264,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         syncStatus,
         lastSyncedAt,
         syncNotice,
+        syncError,
         clearSyncNotice,
         refreshUser,
         syncNow,

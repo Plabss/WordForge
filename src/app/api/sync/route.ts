@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { SyncPushSchema } from '@/lib/auth-schemas';
+import { ExportBundleSchema } from '@/lib/schemas';
 import { getServerSession } from '@/lib/server/session';
 import { getAuthStore } from '@/lib/server/store';
 import { mergeStudyBundles } from '@/lib/sync-merge';
@@ -18,8 +19,12 @@ export async function GET() {
   try {
     const store = getAuthStore();
     const doc = await store.getUserSyncData(session.sub);
+    const normalizedCloud = doc?.bundle
+      ? ExportBundleSchema.safeParse(doc.bundle)
+      : null;
+
     return NextResponse.json({
-      bundle: doc?.bundle ?? null,
+      bundle: normalizedCloud?.success ? normalizedCloud.data : doc?.bundle ?? null,
       updatedAt: doc?.updatedAt ?? null,
     });
   } catch (err) {
@@ -54,10 +59,14 @@ export async function POST(request: Request) {
 
     const store = getAuthStore();
     const existingCloud = await store.getUserSyncData(session.sub);
-    const { merged, stats } = mergeStudyBundles(
-      parsed.data.bundle,
-      existingCloud?.bundle ?? null
-    );
+    const parsedCloud = existingCloud?.bundle
+      ? ExportBundleSchema.safeParse(existingCloud.bundle)
+      : null;
+    const cleanCloudBundle = parsedCloud?.success
+      ? parsedCloud.data
+      : existingCloud?.bundle ?? null;
+
+    const { merged, stats } = mergeStudyBundles(parsed.data.bundle, cleanCloudBundle);
 
     const saved = await store.saveUserSyncData(session.sub, merged);
 

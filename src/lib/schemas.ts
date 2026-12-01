@@ -49,9 +49,15 @@ export const LearningEnhancementSchema = z.object({
   synonyms: z.array(z.string().min(1)).min(1),
   antonyms: z.array(z.string().min(1)).min(1),
   mnemonic: z.string().min(5),
-  etymology: z.string().optional(),
+  etymology: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? undefined),
   usageNotes: z.string().min(5),
-  commonlyConfusedWith: z.array(z.string().min(1)).optional(),
+  commonlyConfusedWith: z
+    .array(z.string().min(1))
+    .nullish()
+    .transform((v) => v ?? undefined),
   category: WordCategorySchema,
   difficulty: DifficultyTierSchema,
 });
@@ -77,8 +83,14 @@ export const WordProgressSchema = z.object({
   lastReviewedAt: z.string().nullable(),
   nextReviewAt: z.string().nullable(),
   bookmarked: z.boolean(),
-  userNote: z.string().optional(),
-  selfAssessment: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
+  userNote: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? undefined),
+  selfAssessment: z
+    .union([z.literal(1), z.literal(2), z.literal(3)])
+    .nullish()
+    .transform((v) => v ?? undefined),
   updatedAt: z.string(),
 });
 
@@ -151,7 +163,10 @@ export const ExportBundleSchema = z.object({
   reviewEvents: z.array(ReviewEventSchema),
   quizAttempts: z.array(QuizAttemptSchema),
   studyLogs: z.array(DailyStudyLogSchema),
-  customWords: z.array(VocabWordSchema).optional(),
+  customWords: z
+    .array(VocabWordSchema)
+    .nullish()
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
 });
 
 /**
