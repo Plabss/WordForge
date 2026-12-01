@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #faf9f6;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f4f2ec;
+  --border-subtle: #e6e2d8;
+  --text-primary: #1c1917;
+  --text-secondary: #57534e;
+  --text-muted: #78716c;
+  --accent-primary: #1e40af;
+  --accent-soft: #eff6ff;
+}
+
+.dark {
+  --bg-canvas: #0b0e14;
+  --bg-surface: #131822;
+  --bg-subtle: #1a2130;
+  --border-subtle: #242d3f;
+  --text-primary: #f3f4f6;
+  --text-secondary: #a8b2c3;
+  --text-muted: #7b869a;
+  --accent-primary: #60a5fa;
+  --accent-soft: #172554;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+  }
+
+  * {
+    border-color: var(--border-subtle);
+  }
+}
+
+.font-editorial {
+  font-family: "Iowan Old Style", "Palatino Linotype", Georgia, Cambria, "Times New Roman", serif;
+}
+
+.font-bengali {
+  font-family: "Noto Sans Bengali", "Nirmala UI", "Hind Siliguri", "Vrinda", system-ui, sans-serif;
+}

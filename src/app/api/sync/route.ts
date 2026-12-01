@@ -1,0 +1,76 @@
+import { NextResponse } from 'next/server';
+import { SyncPushSchema } from '@/lib/auth-schemas';
+import { getServerSession } from '@/lib/server/session';
+import { getAuthStore } from '@/lib/server/store';
+import { mergeStudyBundles } from '@/lib/sync-merge';
+
+/**
+ * GET /api/sync
+ * Returns the authenticated user's cloud-synced WordForge data.
+ * Strictly isolated by session.sub (userId).
+ */
+export async function GET() {
+  const session = await getServerSession();
+  if (!session) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+
+  try {
+    const store = getAuthStore();
+    const doc = await store.getUserSyncData(session.sub);
+    return NextResponse.json({
+      bundle: doc?.bundle ?? null,
+      updatedAt: doc?.updatedAt ?? null,
+    });
+  } catch (err) {
+    console.error('[GET /api/sync]', err);
+    return NextResponse.json(
+      { error: 'Unable to load cloud sync data.' },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * POST /api/sync
+ * Safely merges incoming local/guest IndexedDB study data with the user's cloud record
+ * without duplication or data loss, persists it, and returns the unified canonical bundle.
+ */
+export async function POST(request: Request) {
+  const session = await getServerSession();
+  if (!session) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+
+  try {
+    const body = await request.json();
+    const parsed = SyncPushSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: 'Invalid sync payload: ' + (parsed.error.issues[0]?.message || 'malformed data') },
+        { status: 400 }
+      );
+    }
+
+    const store = getAuthStore();
+    const existingCloud = await store.getUserSyncData(session.sub);
+    const { merged, stats } = mergeStudyBundles(
+      parsed.data.bundle,
+      existingCloud?.bundle ?? null
+    );
+
+    const saved = await store.saveUserSyncData(session.sub, merged);
+
+    return NextResponse.json({
+      bundle: saved.bundle,
+      updatedAt: saved.updatedAt,
+      stats,
+    });
+  } catch (err) {
+    console.error('[POST /api/sync]', err);
+    return NextResponse.json(
+      { error: 'Unable to sync study data right now.' },
+      { status: 500 }
+    );
+  }
+}
