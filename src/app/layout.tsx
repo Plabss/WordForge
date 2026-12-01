@@ -4,7 +4,9 @@ import { AuthProvider } from '@/components/providers/AuthProvider';
 import { WordForgeProvider } from '@/components/providers/WordForgeProvider';
 import './globals.css';
 
-const BASE_URL = (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+const BASE_URL = (
+  process.env.NEXT_PUBLIC_APP_URL || 'https://wordforge.plabonchowdhury.tech'
+).replace(/\/$/, '');
 
 export const metadata: Metadata = {
   metadataBase: new URL(BASE_URL),

@@ -118,7 +118,7 @@ cp .env.example .env.local
 | `MONGODB_DB_NAME` | Optional | MongoDB database name (defaults to `wordforge`) |
 | `GOOGLE_CLIENT_ID` | For Google OAuth | Google Cloud OAuth 2.0 Web Client ID |
 | `GOOGLE_CLIENT_SECRET` | For Google OAuth | Google Cloud OAuth 2.0 Web Client Secret |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | For live emails | SMTP credentials for email verification & password reset. If omitted in dev, preview links are logged to the console and shown in-app |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `RESEND_API_KEY`, `EMAIL_FROM` | For live emails | Resend SMTP via Nodemailer (`smtp.resend.com:465`, `SMTP_USER=resend`, `SMTP_PASS=re_...` or shorthand `RESEND_API_KEY=re_...`) |
 
 ### Setting Up Google OAuth ("Continue with Google")
 1. Open [Google Cloud Console → APIs & Services → Credentials](https://console.cloud.google.com/apis/credentials).
