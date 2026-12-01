@@ -206,18 +206,13 @@ export function LearnSessionView() {
         {/* Stage 0: Active Recall Prompt before showing meaning */}
         {revealStage === 0 && (
           <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-6 text-center space-y-3">
-            <p className="text-sm font-medium text-[var(--text-primary)]">
-              Active Recall Check
+            <p className="text-sm font-medium text-[var(--text-secondary)]">
+              Try to recall the meaning before revealing.
             </p>
-            <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto">
-              Pause for 3 seconds: Do you recognize this word, its root, or its tone? Attempting recall before seeing the answer strengthens memory pathways.
-            </p>
-            <div className="pt-2">
-              <Button size="lg" onClick={() => setRevealStage(1)}>
-                <Eye className="h-4 w-4" />
-                Reveal Meaning
-              </Button>
-            </div>
+            <Button size="lg" className="w-full sm:w-auto" onClick={() => setRevealStage(1)}>
+              <Eye className="h-4 w-4" />
+              Reveal Meaning
+            </Button>
           </div>
         )}
 

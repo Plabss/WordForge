@@ -265,7 +265,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
         <div className="grid grid-cols-6">
           {NAV_ITEMS.slice(0, 6).map((item) => {
@@ -276,16 +276,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  'relative flex flex-col items-center justify-center py-2.5 text-[10px] font-medium transition-colors',
+                  'relative flex min-h-14 flex-col items-center justify-center py-2 text-[10px] font-medium transition-colors active:scale-95',
                   active
                     ? 'text-blue-600 dark:text-blue-400'
                     : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 )}
               >
-                <Icon className="h-4 w-4 mb-0.5" />
+                <Icon className="h-5 w-5 mb-0.5" />
                 <span>{item.label}</span>
                 {item.showDueBadge && analytics.counts.dueCount > 0 && (
-                  <span className="absolute top-1.5 right-3 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold text-white">
+                  <span className="absolute top-1.5 right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 text-[9px] font-bold text-white">
                     {analytics.counts.dueCount > 99 ? '99+' : analytics.counts.dueCount}
                   </span>
                 )}

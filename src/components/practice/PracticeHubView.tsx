@@ -389,18 +389,10 @@ export function PracticeHubView() {
 
   // Practice Setup Hub
   return (
-    <div className="space-y-6">
-      <div>
-        <p className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
-          Interleaved Active Testing
-        </p>
-        <h1 className="mt-1 font-editorial text-3xl font-semibold tracking-tight">
-          Practice Modes
-        </h1>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Choose a targeted drill or a mixed GRE-style test. Every question provides immediate explanations and Bengali context.
-        </p>
-      </div>
+    <div className="space-y-5">
+      <h1 className="font-editorial text-2xl font-semibold tracking-tight sm:text-3xl">
+        Practice
+      </h1>
 
       {/* Mode Cards */}
       <div className="grid gap-3.5 sm:grid-cols-2">

@@ -1,9 +1,7 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { BARRONS_333_WORDS } from '@/data';
-import { useAuth } from '@/components/providers/AuthProvider';
 import { computeAnalyticsSummary, type AnalyticsSummary } from '@/lib/analytics';
 import { db, DEFAULT_SETTINGS, ensureDefaultSettings } from '@/lib/db';
 import type {
@@ -14,6 +12,8 @@ import type {
   VocabWord,
   WordProgress,
 } from '@/types/vocab';
+
+const VOCAB_CACHE_KEY = 'wf_vocab_cache_v1';
 
 interface WordForgeContextValue {
   ready: boolean;
@@ -34,39 +34,65 @@ interface WordForgeContextValue {
 const WordForgeContext = createContext<WordForgeContextValue | null>(null);
 
 export function WordForgeProvider({ children }: { children: React.ReactNode }) {
-  const { user, syncNow } = useAuth();
-  const [initialized, setInitialized] = useState(false);
+  const [dbReady, setDbReady] = useState(false);
+  const [wordsLoaded, setWordsLoaded] = useState(false);
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>('light');
-  const [baseWords, setBaseWords] = useState<VocabWord[]>(BARRONS_333_WORDS);
-  const [vocabSource, setVocabSource] = useState<'mongodb' | 'bundled'>('bundled');
-  const lastSyncHashRef = useRef<string>('');
-  const lastUserIdRef = useRef<string | null>(null);
+  const [baseWords, setBaseWords] = useState<VocabWord[]>([]);
+  const [vocabSource, setVocabSource] = useState<'mongodb' | 'bundled'>('mongodb');
 
   useEffect(() => {
     let active = true;
     ensureDefaultSettings()
       .catch(() => undefined)
       .finally(() => {
-        if (active) setInitialized(true);
+        if (active) setDbReady(true);
       });
     return () => {
       active = false;
     };
   }, []);
 
-  // Load Barron's 333 vocabulary directly from MongoDB via /api/vocabulary
+  // Load Barron's 333 vocabulary from MongoDB (/api/vocabulary) with instant cache hydration
   useEffect(() => {
     let active = true;
-    fetch('/api/vocabulary', { cache: 'no-store' })
+
+    try {
+      const cached = localStorage.getItem(VOCAB_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached) as {
+          words?: VocabWord[];
+          source?: 'mongodb' | 'bundled';
+        };
+        if (parsed.words && parsed.words.length > 0) {
+          setBaseWords(parsed.words);
+          if (parsed.source) setVocabSource(parsed.source);
+          setWordsLoaded(true);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    fetch('/api/vocabulary')
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { words?: VocabWord[]; source?: 'mongodb' | 'bundled' } | null) => {
         if (!active || !data?.words?.length) return;
         setBaseWords(data.words);
         if (data.source) setVocabSource(data.source);
+        setWordsLoaded(true);
+        try {
+          localStorage.setItem(
+            VOCAB_CACHE_KEY,
+            JSON.stringify({ words: data.words, source: data.source })
+          );
+        } catch {
+          // Ignore quota errors
+        }
       })
       .catch(() => {
-        // Offline fallback keeps bundled 333 words seamlessly
+        if (active) setWordsLoaded(true);
       });
+
     return () => {
       active = false;
     };
@@ -81,7 +107,6 @@ export function WordForgeProvider({ children }: { children: React.ReactNode }) {
 
   const settings = settingsRow ?? DEFAULT_SETTINGS;
 
-  // Sync theme to document root class
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const media = window.matchMedia('(prefers-color-scheme: dark)');
@@ -98,7 +123,6 @@ export function WordForgeProvider({ children }: { children: React.ReactNode }) {
     return () => media.removeEventListener('change', apply);
   }, [settings.theme]);
 
-  // Merge MongoDB/base 333 words with any user-imported custom overrides
   const words = useMemo(() => {
     if (!customWords || customWords.length === 0) return baseWords;
     const merged = new Map<string, VocabWord>();
@@ -139,48 +163,8 @@ export function WordForgeProvider({ children }: { children: React.ReactNode }) {
     [words, progressList, reviewEvents, quizAttempts, studyLogs]
   );
 
-  // Debounced background cloud sync whenever authenticated user updates study data
-  useEffect(() => {
-    if (!initialized || !user) {
-      lastUserIdRef.current = null;
-      lastSyncHashRef.current = '';
-      return;
-    }
-
-    const fingerprint = `${progressList.length}:${reviewEvents.length}:${quizAttempts.length}:${studyLogs.length}:${settings.updatedAt}:${progressList
-      .map((p) => `${p.wordId}@${p.updatedAt}`)
-      .sort()
-      .slice(-10)
-      .join(',')}`;
-
-    // Reset baseline fingerprint when user logs in so initial cloud restore doesn't trigger a duplicate sync
-    if (lastUserIdRef.current !== user.id) {
-      lastUserIdRef.current = user.id;
-      lastSyncHashRef.current = fingerprint;
-      return;
-    }
-
-    if (fingerprint === lastSyncHashRef.current) return;
-    lastSyncHashRef.current = fingerprint;
-
-    const timer = setTimeout(() => {
-      void syncNow({ silent: true });
-    }, 1200);
-
-    return () => clearTimeout(timer);
-  }, [
-    initialized,
-    user,
-    progressList,
-    reviewEvents,
-    quizAttempts,
-    studyLogs,
-    settings.updatedAt,
-    syncNow,
-  ]);
-
   const value: WordForgeContextValue = {
-    ready: initialized,
+    ready: dbReady && wordsLoaded,
     words,
     vocabSource,
     wordById,

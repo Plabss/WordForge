@@ -57,18 +57,10 @@ export default function AccountPage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <p className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
-          Protected Account
-        </p>
-        <h1 className="mt-1 font-editorial text-3xl font-semibold tracking-tight">
-          Account &amp; Cloud Sync
-        </h1>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Your GRE vocabulary data is isolated to your account and synced automatically across devices.
-        </p>
-      </div>
+    <div className="mx-auto max-w-2xl space-y-5">
+      <h1 className="font-editorial text-2xl font-semibold tracking-tight sm:text-3xl">
+        Account
+      </h1>
 
       {/* Profile Card */}
       <Card className="p-6 space-y-5">

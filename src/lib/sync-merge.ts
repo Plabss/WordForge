@@ -41,7 +41,7 @@ function mergeWordProgress(local: WordProgress, cloud: WordProgress): WordProgre
           ? local.introducedAt
           : cloud.introducedAt
         : local.introducedAt ?? cloud.introducedAt,
-    updatedAt: new Date(Math.max(localTime, cloudTime, Date.now())).toISOString(),
+    updatedAt: new Date(Math.max(localTime, cloudTime)).toISOString(),
   };
 }
 

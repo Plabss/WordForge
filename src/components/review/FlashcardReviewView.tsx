@@ -452,9 +452,9 @@ export function FlashcardReviewView() {
                   </button>
                 ))}
               </div>
-              <p className="flex items-center justify-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+              <p className="hidden sm:flex items-center justify-center gap-1.5 text-[11px] text-[var(--text-muted)]">
                 <Keyboard className="h-3.5 w-3.5" />
-                Keys: Space to flip · 1–4 to rate · P to pronounce · Swipe left (Again) / right (Good) on mobile
+                Space: flip · 1–4: rate · P: pronounce
               </p>
             </div>
           )}

@@ -1,5 +1,4 @@
 import Dexie, { type Table } from 'dexie';
-import { BARRONS_333_WORDS } from '@/data';
 import { ExportBundleSchema, RawVocabImportSchema } from '@/lib/schemas';
 import { createInitialProgress, introduceWord, scheduleReview } from '@/lib/sm2';
 import { getLocalDateKey } from '@/lib/utils';
@@ -14,13 +13,20 @@ import type {
   WordProgress,
 } from '@/types/vocab';
 
-/**
- * Optional sync adapter interface so the local-first IndexedDB store
- * can be paired with MongoDB / cloud sync later without refactoring UI code.
- */
-export interface CloudSyncAdapter {
-  pushChanges(bundle: ExportBundle): Promise<void>;
-  pullChanges(sinceIso?: string): Promise<Partial<ExportBundle> | null>;
+type MutationListener = () => void;
+const mutationListeners = new Set<MutationListener>();
+
+export function onLocalDataMutation(listener: MutationListener): () => void {
+  mutationListeners.add(listener);
+  return () => {
+    mutationListeners.delete(listener);
+  };
+}
+
+function notifyLocalMutation(): void {
+  for (const listener of mutationListeners) {
+    listener();
+  }
 }
 
 export const DEFAULT_SETTINGS: StudySettings = {
@@ -64,7 +70,7 @@ export async function ensureDefaultSettings(): Promise<StudySettings> {
   if (existing) return existing;
   const fresh: StudySettings = {
     ...DEFAULT_SETTINGS,
-    updatedAt: new Date().toISOString(),
+    updatedAt: new Date(0).toISOString(),
   };
   await db.settings.put(fresh);
   return fresh;
@@ -81,6 +87,7 @@ export async function updateSettings(
     updatedAt: new Date().toISOString(),
   };
   await db.settings.put(next);
+  notifyLocalMutation();
   return next;
 }
 
@@ -134,6 +141,7 @@ export async function recordLearnIntroduction(
     );
   });
 
+  notifyLocalMutation();
   return updated;
 }
 
@@ -168,6 +176,7 @@ export async function recordReviewRating(
     );
   });
 
+  notifyLocalMutation();
   return { progress, event };
 }
 
@@ -179,6 +188,7 @@ export async function toggleBookmark(wordId: string, now: Date = new Date()): Pr
     bookmarked: nextBookmarked,
     updatedAt: now.toISOString(),
   });
+  notifyLocalMutation();
   return nextBookmarked;
 }
 
@@ -189,6 +199,7 @@ export async function saveUserNote(wordId: string, note: string, now: Date = new
     userNote: note.trim() || undefined,
     updatedAt: now.toISOString(),
   });
+  notifyLocalMutation();
 }
 
 export async function saveQuizAttempt(attempt: QuizAttempt, now: Date = new Date()): Promise<void> {
@@ -204,6 +215,7 @@ export async function saveQuizAttempt(attempt: QuizAttempt, now: Date = new Date
       now
     );
   });
+  notifyLocalMutation();
 }
 
 export async function exportAllData(): Promise<ExportBundle> {
@@ -230,7 +242,14 @@ export async function exportAllData(): Promise<ExportBundle> {
   };
 }
 
-export async function importStudyBundle(rawJson: unknown): Promise<{
+/**
+ * Writes a validated bundle into IndexedDB.
+ * Does NOT fire local mutation listeners when called from cloud sync restore.
+ */
+export async function importStudyBundle(
+  rawJson: unknown,
+  options: { notifySync?: boolean } = {}
+): Promise<{
   progressCount: number;
   reviewCount: number;
   quizCount: number;
@@ -264,6 +283,10 @@ export async function importStudyBundle(rawJson: unknown): Promise<{
     }
   );
 
+  if (options.notifySync) {
+    notifyLocalMutation();
+  }
+
   return {
     progressCount: bundle.progress.length,
     reviewCount: bundle.reviewEvents.length,
@@ -271,11 +294,10 @@ export async function importStudyBundle(rawJson: unknown): Promise<{
   };
 }
 
-/**
- * Allows the learner to import their own Barron's 333 JSON file to override original definitions
- * while preserving supplementary learning enhancements when headwords match.
- */
-export async function importCustomBarronsJson(rawJson: unknown): Promise<{
+export async function importCustomBarronsJson(
+  rawJson: unknown,
+  existingWords: VocabWord[] = []
+): Promise<{
   matched: number;
   added: number;
 }> {
@@ -287,9 +309,7 @@ export async function importCustomBarronsJson(rawJson: unknown): Promise<{
     );
   }
 
-  const byWord = new Map(
-    BARRONS_333_WORDS.map((w) => [w.original.word.toLowerCase(), w])
-  );
+  const byWord = new Map(existingWords.map((w) => [w.original.word.toLowerCase(), w]));
 
   let matched = 0;
   let added = 0;
@@ -325,7 +345,7 @@ export async function importCustomBarronsJson(rawJson: unknown): Promise<{
           definition: entry.definition,
           partOfSpeechRaw: entry.partOfSpeech ?? 'n.',
           sourceLabel: "Barron's GRE High-Frequency 333",
-          index: BARRONS_333_WORDS.length + added,
+          index: existingWords.length + added,
         },
         enhancement: {
           partsOfSpeech: ['noun'],
@@ -338,7 +358,7 @@ export async function importCustomBarronsJson(rawJson: unknown): Promise<{
           ],
           synonyms: entry.synonyms?.length ? entry.synonyms : ['related term'],
           antonyms: entry.antonyms?.length ? entry.antonyms : ['opposite term'],
-          mnemonic: entry.mnemonic ?? `Connect "${entry.word}" directly to its definition: ${entry.definition}.`,
+          mnemonic: entry.mnemonic ?? `Connect "${entry.word}" directly to its definition.`,
           usageNotes: 'Imported from user-supplied vocabulary JSON.',
           category: 'Knowledge & Logic',
           difficulty: 'core',
@@ -348,6 +368,7 @@ export async function importCustomBarronsJson(rawJson: unknown): Promise<{
   });
 
   await db.customWords.bulkPut(toStore);
+  notifyLocalMutation();
   return { matched, added };
 }
 

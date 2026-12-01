@@ -14,6 +14,7 @@ import {
   DEFAULT_SETTINGS,
   exportAllData,
   importStudyBundle,
+  onLocalDataMutation,
   resetAllProgress,
 } from '@/lib/db';
 import type { AuthUser, SyncMergeStats } from '@/types/auth';
@@ -61,6 +62,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const inFlightPromiseRef = useRef<Promise<SyncMergeStats | null> | null>(null);
   const initialSyncedUserId = useRef<string | null>(null);
+  const dirtyRef = useRef(false);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearSyncNotice = useCallback(() => setSyncNotice(null), []);
 
@@ -68,7 +71,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (
       options: { silent?: boolean; force?: boolean } = {}
     ): Promise<SyncMergeStats | null> => {
-      // If a sync is already in flight, wait for it to finish instead of silently dropping!
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+
       if (inFlightPromiseRef.current) {
         if (!options.force) {
           return inFlightPromiseRef.current;
@@ -79,6 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const run = (async (): Promise<SyncMergeStats | null> => {
         setSyncStatus('syncing');
         setSyncError(null);
+        dirtyRef.current = false;
 
         try {
           const localBundle = await exportAllData();
@@ -101,13 +109,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             stats: SyncMergeStats;
           };
 
-          await importStudyBundle(data.bundle);
+          // Write canonical merged bundle locally WITHOUT re-triggering mutation sync
+          await importStudyBundle(data.bundle, { notifySync: false });
           setLastSyncedAt(data.updatedAt);
           setSyncStatus('synced');
 
           if (!options.silent && (data.stats.progressMerged > 0 || data.stats.reviewsMerged > 0)) {
             setSyncNotice(
-              `Synced ${data.stats.progressMerged} words and ${data.stats.reviewsMerged} reviews with your account.`
+              `Synced ${data.stats.progressMerged} words & ${data.stats.reviewsMerged} reviews.`
             );
           }
 
@@ -128,6 +137,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     []
   );
+
+  // Event-driven sync: ONLY runs 2.5s after an actual user action mutates local data
+  useEffect(() => {
+    if (!user) return;
+
+    const unsubscribe = onLocalDataMutation(() => {
+      dirtyRef.current = true;
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+      debounceTimerRef.current = setTimeout(() => {
+        void syncNow({ silent: true });
+      }, 2500);
+    });
+
+    // Flush unsynced edits when mobile user backgrounds the tab
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden' && dirtyRef.current) {
+        void syncNow({ silent: true });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      unsubscribe();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+    };
+  }, [user, syncNow]);
 
   const refreshUser = useCallback(async (): Promise<AuthUser | null> => {
     try {
@@ -153,12 +194,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  // Hydrate persistent session on app mount
   useEffect(() => {
     void refreshUser();
   }, [refreshUser]);
 
-  // Automatically restore cloud data & merge any guest progress once per authenticated session
+  // Restore cloud data once per authenticated session
   useEffect(() => {
     if (!user) {
       initialSyncedUserId.current = null;
@@ -228,7 +268,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      // Force-flush latest progress to MongoDB before signing out so nothing is ever lost
       if (user) {
         await syncNow({ silent: true, force: true });
       }
@@ -237,7 +276,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         credentials: 'same-origin',
       });
     } finally {
-      // Clear local user-scoped cache so another user on this browser never inherits it
       await resetAllProgress();
       await db.customWords.clear();
       await db.settings.put({
@@ -249,6 +287,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSyncStatus('idle');
       setSyncNotice(null);
       setSyncError(null);
+      dirtyRef.current = false;
       initialSyncedUserId.current = null;
       router.push('/login');
       router.refresh();

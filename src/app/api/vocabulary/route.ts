@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 /**
  * GET /api/vocabulary
  * Serves the Barron's GRE 333 vocabulary list directly from MongoDB's `vocabulary`
- * collection when MONGODB_URI is configured (auto-seeding all 333 words on first access).
+ * collection (auto-seeding on first access) with browser caching for mobile speed.
  */
 export async function GET() {
   try {
@@ -20,7 +20,7 @@ export async function GET() {
       },
       {
         headers: {
-          'Cache-Control': 'no-store',
+          'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600',
         },
       }
     );

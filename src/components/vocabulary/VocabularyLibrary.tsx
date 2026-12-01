@@ -11,7 +11,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
-import { ALL_CATEGORIES } from '@/data';
+import { ALL_CATEGORIES } from '@/lib/constants';
 import { useWordForge } from '@/components/providers/WordForgeProvider';
 import {
   Badge,
@@ -31,10 +31,11 @@ import type {
 } from '@/types/vocab';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const PAGE_SIZE = 30;
 
 export function VocabularyLibrary() {
   const searchParams = useSearchParams();
-  const { words, progressMap, settings } = useWordForge();
+  const { words, progressMap, settings, ready } = useWordForge();
 
   const [query, setQuery] = useState('');
   const [letter, setLetter] = useState<string>('ALL');
@@ -46,6 +47,7 @@ export function VocabularyLibrary() {
   );
   const [categoryFilter, setCategoryFilter] = useState<WordCategory | 'all'>('all');
   const [showFilters, setShowFilters] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const availableLetters = useMemo(() => {
     const set = new Set(words.map((w) => w.original.word[0].toUpperCase()));
@@ -98,6 +100,11 @@ export function VocabularyLibrary() {
     categoryFilter,
   ]);
 
+  const displayedWords = useMemo(
+    () => filteredWords.slice(0, visibleCount),
+    [filteredWords, visibleCount]
+  );
+
   const hasActiveFilters =
     letter !== 'ALL' ||
     statusFilter !== 'all' ||
@@ -115,22 +122,34 @@ export function VocabularyLibrary() {
     setPosFilter('all');
     setReviewFilter('all');
     setCategoryFilter('all');
+    setVisibleCount(PAGE_SIZE);
   };
+
+  if (!ready) {
+    return (
+      <div className="space-y-4 animate-pulse">
+        <div className="h-9 w-48 rounded-xl bg-[var(--bg-subtle)]" />
+        <div className="h-24 rounded-2xl bg-[var(--bg-subtle)]" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-32 rounded-2xl bg-[var(--bg-subtle)]" />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   const showBengali = settings.explanationLanguage === 'en-bn';
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className="space-y-5">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
-            Complete Lexicon
-          </p>
-          <h1 className="mt-1 font-editorial text-3xl font-semibold tracking-tight">
-            Vocabulary Library
+          <h1 className="font-editorial text-2xl font-semibold tracking-tight sm:text-3xl">
+            Vocabulary
           </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Showing {filteredWords.length} of {words.length} Barron&apos;s GRE High-Frequency words.
+          <p className="text-xs text-[var(--text-muted)]">
+            {filteredWords.length} of {words.length} words
           </p>
         </div>
 
@@ -141,43 +160,49 @@ export function VocabularyLibrary() {
           aria-expanded={showFilters}
         >
           <Filter className="h-3.5 w-3.5" />
-          {showFilters ? 'Hide Filters' : 'Filters'}
+          Filters
         </Button>
       </div>
 
       {/* Search & Quick Filter Bar */}
-      <Card className="p-4 space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row">
+      <Card className="p-3.5 space-y-3">
+        <div className="flex flex-col gap-2.5 sm:flex-row">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]" />
             <input
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search word, English definition, synonym, or বাংলা অর্থ..."
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setVisibleCount(PAGE_SIZE);
+              }}
+              placeholder="Search word, meaning, synonym, বাংলা..."
               aria-label="Search vocabulary"
-              className="h-10 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pl-10 pr-4 text-sm outline-none focus:border-blue-500"
+              className="h-11 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] pl-10 pr-4 text-sm outline-none focus:border-blue-500"
             />
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
             {(
               [
                 ['all', 'All'],
                 ['due', 'Due'],
-                ['bookmarked', 'Bookmarked'],
-                ['lapsed', 'Needs Work'],
+                ['bookmarked', 'Saved'],
+                ['lapsed', 'Missed'],
               ] as const
             ).map(([val, label]) => (
               <button
                 key={val}
                 type="button"
-                onClick={() => setReviewFilter(val)}
+                onClick={() => {
+                  setReviewFilter(val);
+                  setVisibleCount(PAGE_SIZE);
+                }}
                 className={cn(
-                  'h-10 rounded-xl border px-3 text-xs font-medium transition-colors cursor-pointer',
+                  'h-11 shrink-0 rounded-xl border px-3.5 text-xs font-medium transition-colors cursor-pointer',
                   reviewFilter === val
                     ? 'border-slate-900 bg-slate-900 text-white dark:border-blue-600 dark:bg-blue-600'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
                 )}
               >
                 {label}
@@ -186,78 +211,84 @@ export function VocabularyLibrary() {
           </div>
         </div>
 
-        {/* Expandable Filter Controls */}
         {showFilters && (
-          <div className="grid gap-3 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="space-y-1 text-xs font-medium text-[var(--text-secondary)]">
-              <span>Learning Status</span>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as LearningStatus | 'all')}
-                className="h-9 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--text-primary)]"
-              >
-                <option value="all">All statuses</option>
-                <option value="new">New</option>
-                <option value="learning">Learning</option>
-                <option value="review">Reviewing</option>
-                <option value="mastered">Mastered</option>
-              </select>
-            </label>
+          <div className="grid grid-cols-2 gap-2.5 border-t border-[var(--border-subtle)] pt-3 lg:grid-cols-4">
+            <select
+              aria-label="Learning Status"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value as LearningStatus | 'all');
+                setVisibleCount(PAGE_SIZE);
+              }}
+              className="h-10 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs"
+            >
+              <option value="all">All statuses</option>
+              <option value="new">New</option>
+              <option value="learning">Learning</option>
+              <option value="review">Reviewing</option>
+              <option value="mastered">Mastered</option>
+            </select>
 
-            <label className="space-y-1 text-xs font-medium text-[var(--text-secondary)]">
-              <span>Difficulty</span>
-              <select
-                value={difficultyFilter}
-                onChange={(e) => setDifficultyFilter(e.target.value as DifficultyTier | 'all')}
-                className="h-9 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--text-primary)]"
-              >
-                <option value="all">All tiers</option>
-                <option value="core">Core</option>
-                <option value="challenging">Challenging</option>
-                <option value="advanced">Advanced</option>
-              </select>
-            </label>
+            <select
+              aria-label="Difficulty"
+              value={difficultyFilter}
+              onChange={(e) => {
+                setDifficultyFilter(e.target.value as DifficultyTier | 'all');
+                setVisibleCount(PAGE_SIZE);
+              }}
+              className="h-10 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs"
+            >
+              <option value="all">All tiers</option>
+              <option value="core">Core</option>
+              <option value="challenging">Challenging</option>
+              <option value="advanced">Advanced</option>
+            </select>
 
-            <label className="space-y-1 text-xs font-medium text-[var(--text-secondary)]">
-              <span>Part of Speech</span>
-              <select
-                value={posFilter}
-                onChange={(e) => setPosFilter(e.target.value as PartOfSpeech | 'all')}
-                className="h-9 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--text-primary)]"
-              >
-                <option value="all">All parts of speech</option>
-                <option value="noun">Noun</option>
-                <option value="verb">Verb</option>
-                <option value="adjective">Adjective</option>
-                <option value="adverb">Adverb</option>
-              </select>
-            </label>
+            <select
+              aria-label="Part of Speech"
+              value={posFilter}
+              onChange={(e) => {
+                setPosFilter(e.target.value as PartOfSpeech | 'all');
+                setVisibleCount(PAGE_SIZE);
+              }}
+              className="h-10 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs"
+            >
+              <option value="all">All POS</option>
+              <option value="noun">Noun</option>
+              <option value="verb">Verb</option>
+              <option value="adjective">Adjective</option>
+              <option value="adverb">Adverb</option>
+            </select>
 
-            <label className="space-y-1 text-xs font-medium text-[var(--text-secondary)]">
-              <span>Category</span>
-              <select
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value as WordCategory | 'all')}
-                className="h-9 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs text-[var(--text-primary)]"
-              >
-                <option value="all">All categories</option>
-                {ALL_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <select
+              aria-label="Category"
+              value={categoryFilter}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value as WordCategory | 'all');
+                setVisibleCount(PAGE_SIZE);
+              }}
+              className="h-10 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs"
+            >
+              <option value="all">All categories</option>
+              {ALL_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
           </div>
         )}
 
-        {/* Alphabetical Jump Strip */}
-        <div className="flex flex-wrap items-center gap-1 border-t border-[var(--border-subtle)] pt-3">
+        {/* Horizontal scrollable A-Z strip on mobile */}
+        <div className="flex items-center gap-1 overflow-x-auto border-t border-[var(--border-subtle)] pt-2.5">
           <button
             type="button"
-            onClick={() => setLetter('ALL')}
+            onClick={() => {
+              setLetter('ALL');
+              setVisibleCount(PAGE_SIZE);
+            }}
             className={cn(
-              'h-7 rounded-md px-2 text-xs font-medium cursor-pointer',
+              'h-8 shrink-0 rounded-md px-2.5 text-xs font-medium cursor-pointer',
               letter === 'ALL'
                 ? 'bg-slate-900 text-white dark:bg-blue-600'
                 : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
@@ -269,9 +300,12 @@ export function VocabularyLibrary() {
             <button
               key={l}
               type="button"
-              onClick={() => setLetter(l)}
+              onClick={() => {
+                setLetter(l);
+                setVisibleCount(PAGE_SIZE);
+              }}
               className={cn(
-                'h-7 w-7 rounded-md text-xs font-medium cursor-pointer',
+                'h-8 w-8 shrink-0 rounded-md text-xs font-medium cursor-pointer',
                 letter === l
                   ? 'bg-slate-900 text-white dark:bg-blue-600'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
@@ -284,7 +318,7 @@ export function VocabularyLibrary() {
             <button
               type="button"
               onClick={clearFilters}
-              className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40 cursor-pointer"
+              className="ml-auto shrink-0 inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-rose-600 dark:text-rose-400 cursor-pointer"
             >
               <X className="h-3 w-3" />
               Reset
@@ -293,101 +327,112 @@ export function VocabularyLibrary() {
         </div>
       </Card>
 
-      {/* Word Cards Grid */}
+      {/* Word Cards */}
       {filteredWords.length === 0 ? (
         <EmptyState
           icon={<BookOpen className="h-5 w-5" />}
-          title="No matching words found"
-          description="Try broadening your search query or clearing one of the active filters."
+          title="No matching words"
+          description="Try a different search or clear filters."
           action={
             <Button variant="secondary" onClick={clearFilters}>
-              Clear All Filters
+              Reset Filters
             </Button>
           }
         />
       ) : (
-        <div className="grid gap-3.5 sm:grid-cols-2">
-          {filteredWords.map((word) => {
-            const p = progressMap[word.id];
-            const status = p?.status ?? 'new';
-            const due = isWordDue(p);
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {displayedWords.map((word) => {
+              const p = progressMap[word.id];
+              const status = p?.status ?? 'new';
+              const due = isWordDue(p);
 
-            return (
-              <Card
-                key={word.id}
-                className="flex flex-col justify-between p-4 sm:p-5 transition-colors hover:border-stone-300 dark:hover:border-slate-600"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <Link
-                          href={`/vocabulary/${word.slug}`}
-                          className="font-editorial text-xl font-semibold hover:text-blue-600 dark:hover:text-blue-400"
-                        >
-                          {word.original.word}
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => speakWord(word.original.word)}
-                          aria-label={`Pronounce ${word.original.word}`}
-                          className="rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
-                        >
-                          <Volume2 className="h-3.5 w-3.5" />
-                        </button>
+              return (
+                <Card
+                  key={word.id}
+                  className="flex flex-col justify-between p-4 transition-colors hover:border-stone-300 dark:hover:border-slate-600"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-1.5">
+                          <Link
+                            href={`/vocabulary/${word.slug}`}
+                            className="font-editorial text-xl font-semibold hover:text-blue-600 dark:hover:text-blue-400"
+                          >
+                            {word.original.word}
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => speakWord(word.original.word)}
+                            aria-label={`Pronounce ${word.original.word}`}
+                            className="rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                          >
+                            <Volume2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        <p className="text-xs text-[var(--text-muted)]">
+                          {word.original.partOfSpeechRaw}
+                          {settings.showPronunciation ? ` · ${word.enhancement.pronunciation}` : ''}
+                        </p>
                       </div>
-                      <p className="text-xs text-[var(--text-muted)]">
-                        {word.original.partOfSpeechRaw}
-                        {settings.showPronunciation ? ` · ${word.enhancement.pronunciation}` : ''}
-                      </p>
+
+                      <button
+                        type="button"
+                        onClick={() => void toggleBookmark(word.id)}
+                        aria-label={p?.bookmarked ? 'Remove bookmark' : 'Bookmark word'}
+                        className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                      >
+                        <Bookmark
+                          className={cn(
+                            'h-4 w-4',
+                            p?.bookmarked && 'fill-amber-500 text-amber-500'
+                          )}
+                        />
+                      </button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => void toggleBookmark(word.id)}
-                      aria-label={p?.bookmarked ? 'Remove bookmark' : 'Bookmark word'}
-                      className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] cursor-pointer"
-                    >
-                      <Bookmark
-                        className={cn(
-                          'h-4 w-4',
-                          p?.bookmarked && 'fill-amber-500 text-amber-500'
-                        )}
-                      />
-                    </button>
-                  </div>
-
-                  <p className="mt-2.5 text-sm text-[var(--text-primary)]">
-                    <span className="text-[11px] font-medium uppercase tracking-wide text-[var(--text-muted)] mr-1.5">
-                      Barron&apos;s:
-                    </span>
-                    {word.original.definition}
-                  </p>
-
-                  {showBengali && (
-                    <p className="mt-1.5 font-bengali text-sm text-[var(--text-secondary)]">
-                      {word.enhancement.bengaliMeaning}
+                    <p className="mt-2 text-sm text-[var(--text-primary)]">
+                      {word.original.definition}
                     </p>
-                  )}
-                </div>
 
-                <div className="mt-4 flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <StatusBadge status={status} />
-                    {due && <Badge tone="rose">Due</Badge>}
-                    <Badge tone="neutral">{word.enhancement.difficulty}</Badge>
+                    {showBengali && (
+                      <p className="mt-1 font-bengali text-sm text-[var(--text-secondary)]">
+                        {word.enhancement.bengaliMeaning}
+                      </p>
+                    )}
                   </div>
-                  <Link
-                    href={`/vocabulary/${word.slug}`}
-                    className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
-                  >
-                    Details →
-                  </Link>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
+
+                  <div className="mt-3 flex items-center justify-between border-t border-[var(--border-subtle)] pt-2.5">
+                    <div className="flex items-center gap-1.5">
+                      <StatusBadge status={status} />
+                      {due && <Badge tone="rose">Due</Badge>}
+                    </div>
+                    <Link
+                      href={`/vocabulary/${word.slug}`}
+                      className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
+                    >
+                      Details →
+                    </Link>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+
+          {visibleCount < filteredWords.length && (
+            <div className="flex justify-center pt-2">
+              <Button
+                variant="secondary"
+                size="lg"
+                className="w-full sm:w-auto"
+                onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
+              >
+                Load More ({filteredWords.length - visibleCount} remaining)
+              </Button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );
