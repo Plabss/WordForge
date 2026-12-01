@@ -83,3 +83,26 @@ export async function POST(request: Request) {
     );
   }
 }
+
+/**
+ * DELETE /api/sync
+ * Permanently resets the authenticated user's cloud study progress in MongoDB.
+ */
+export async function DELETE() {
+  const session = await getServerSession();
+  if (!session) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+  }
+
+  try {
+    const store = getAuthStore();
+    await store.clearUserSyncData(session.sub);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error('[DELETE /api/sync]', err);
+    return NextResponse.json(
+      { error: 'Unable to reset cloud progress right now.' },
+      { status: 500 }
+    );
+  }
+}

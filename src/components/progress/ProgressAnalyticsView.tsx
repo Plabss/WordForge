@@ -50,78 +50,69 @@ export function ProgressAnalyticsView() {
   const showBengali = settings.explanationLanguage === 'en-bn';
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
-            Learning Science Telemetry
-          </p>
-          <h1 className="mt-1 font-editorial text-3xl font-semibold tracking-tight">
-            Progress &amp; Analytics
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Track retention, recall accuracy, study time, and words that need extra reinforcement.
-          </p>
-        </div>
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="font-editorial text-2xl font-semibold tracking-tight sm:text-3xl">
+          Progress
+        </h1>
 
         <Link href="/review">
-          <Button variant="primary" size="md">
-            Review Due ({counts.dueCount})
+          <Button variant="primary" size="sm">
+            Review ({counts.dueCount})
           </Button>
         </Link>
       </div>
 
       {/* Top KPI Row */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-muted)]">
-            <span>Overall Accuracy</span>
-            <TrendingUp className="h-4 w-4 text-emerald-500" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Card className="p-4">
+          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+            <span>Accuracy</span>
+            <TrendingUp className="h-3.5 w-3.5 text-emerald-500" />
           </div>
-          <div className="mt-2 text-2xl font-semibold">
+          <div className="mt-1.5 text-xl font-semibold">
             {analytics.totalReviews > 0 ? `${analytics.overallAccuracyPercent}%` : '—'}
           </div>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            7-day: {analytics.weeklyAccuracyPercent > 0 ? `${analytics.weeklyAccuracyPercent}%` : '—'} · {analytics.totalReviews} reviews
+          <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+            {analytics.totalReviews} reviews
           </p>
         </Card>
 
-        <Card className="p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-muted)]">
-            <span>Study Streak</span>
-            <Flame className="h-4 w-4 text-amber-500" />
+        <Card className="p-4">
+          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+            <span>Streak</span>
+            <Flame className="h-3.5 w-3.5 text-amber-500" />
           </div>
-          <div className="mt-2 text-2xl font-semibold">
-            {analytics.streakDays} {analytics.streakDays === 1 ? 'day' : 'days'}
-          </div>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Today: {analytics.todayNewWords} new · {analytics.todayReviews} reviews
+          <div className="mt-1.5 text-xl font-semibold">{analytics.streakDays}d</div>
+          <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+            {analytics.todayNewWords} new today
           </p>
         </Card>
 
-        <Card className="p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-muted)]">
-            <span>Total Study Time</span>
-            <Clock className="h-4 w-4 text-blue-500" />
+        <Card className="p-4">
+          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+            <span>Study Time</span>
+            <Clock className="h-3.5 w-3.5 text-blue-500" />
           </div>
-          <div className="mt-2 text-2xl font-semibold">
+          <div className="mt-1.5 text-xl font-semibold">
             {formatDurationMs(analytics.totalStudyTimeMs)}
           </div>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Today: {formatDurationMs(analytics.todayStudyTimeMs)}
+          <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+            {formatDurationMs(analytics.todayStudyTimeMs)} today
           </p>
         </Card>
 
-        <Card className="p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-[var(--text-muted)]">
-            <span>Mastery Rate</span>
-            <Sparkles className="h-4 w-4 text-violet-500" />
+        <Card className="p-4">
+          <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+            <span>Mastered</span>
+            <Sparkles className="h-3.5 w-3.5 text-violet-500" />
           </div>
-          <div className="mt-2 text-2xl font-semibold">
-            {counts.masteredCount} / {counts.total}
+          <div className="mt-1.5 text-xl font-semibold">
+            {counts.masteredCount}
+            <span className="text-xs font-normal text-[var(--text-muted)]">/{counts.total}</span>
           </div>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Requires 4+ recalls &amp; 21d+ interval
+          <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+            {counts.learningCount} learning
           </p>
         </Card>
       </div>

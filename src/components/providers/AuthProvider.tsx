@@ -45,6 +45,7 @@ interface AuthContextValue {
     email: string,
     password: string
   ) => Promise<{ ok: boolean; error?: string; devVerificationUrl?: string }>;
+  resetUserProgress: () => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
 }
 
@@ -266,6 +267,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [syncNow]
   );
 
+  const resetUserProgress = useCallback(async () => {
+    try {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      if (inFlightPromiseRef.current) {
+        await inFlightPromiseRef.current.catch(() => null);
+      }
+
+      if (user) {
+        const res = await fetch('/api/sync', {
+          method: 'DELETE',
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        if (!res.ok) {
+          const errData = (await res.json().catch(() => ({}))) as { error?: string };
+          return { ok: false, error: errData.error || 'Failed to reset cloud progress.' };
+        }
+      }
+
+      await resetAllProgress();
+      dirtyRef.current = false;
+      setLastSyncedAt(null);
+      setSyncStatus(user ? 'synced' : 'idle');
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Network error while resetting progress.' };
+    }
+  }, [user]);
+
   const logout = useCallback(async () => {
     try {
       if (user) {
@@ -309,6 +342,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         syncNow,
         signInWithCredentials,
         signUpWithCredentials,
+        resetUserProgress,
         logout,
       }}
     >

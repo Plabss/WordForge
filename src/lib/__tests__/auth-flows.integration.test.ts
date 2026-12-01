@@ -201,5 +201,9 @@ describe('Authentication, Security & Multi-User Isolation Integration', () => {
     const dataB = await store.getUserSyncData('usr_b');
     expect(dataA?.bundle.progress).toHaveLength(1);
     expect(dataB).toBeNull();
+
+    // Clearing User A's cloud progress removes it completely without affecting others
+    await store.clearUserSyncData('usr_a');
+    expect(await store.getUserSyncData('usr_a')).toBeNull();
   });
 });

@@ -24,6 +24,7 @@ export interface AuthDataStore {
 
   getUserSyncData(userId: string): Promise<UserSyncDocument | null>;
   saveUserSyncData(userId: string, bundle: ExportBundle): Promise<UserSyncDocument>;
+  clearUserSyncData(userId: string): Promise<void>;
 
   getVocabularyWords(): Promise<{ words: VocabWord[]; source: 'mongodb' | 'bundled' }>;
   upsertVocabularyWords(words: VocabWord[]): Promise<{ upserted: number; modified: number }>;
@@ -203,6 +204,15 @@ class MongoAuthDataStore implements AuthDataStore {
     return doc;
   }
 
+  async clearUserSyncData(userId: string): Promise<void> {
+    const db = await getMongoDb();
+    await db.collection<UserSyncDocument>('userSyncData').deleteOne({ userId });
+    await db.collection<StoredUserRecord>('users').updateOne(
+      { id: userId },
+      { $set: { lastSyncedAt: null, updatedAt: new Date().toISOString() } }
+    );
+  }
+
   async getVocabularyWords(): Promise<{ words: VocabWord[]; source: 'mongodb' | 'bundled' }> {
     await ensureVocabularySeededInMongo();
     const db = await getMongoDb();
@@ -373,6 +383,17 @@ class LocalFileAuthDataStore implements AuthDataStore {
     }
     this.write(data);
     return doc;
+  }
+
+  async clearUserSyncData(userId: string): Promise<void> {
+    const data = this.read();
+    delete data.syncData[userId];
+    const user = data.users.find((u) => u.id === userId);
+    if (user) {
+      user.lastSyncedAt = null;
+      user.updatedAt = new Date().toISOString();
+    }
+    this.write(data);
   }
 
   async getVocabularyWords(): Promise<{ words: VocabWord[]; source: 'mongodb' | 'bundled' }> {

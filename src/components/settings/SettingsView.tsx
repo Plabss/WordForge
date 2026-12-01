@@ -9,24 +9,26 @@ import {
   RotateCcw,
   Upload,
 } from 'lucide-react';
+import { useAuth } from '@/components/providers/AuthProvider';
 import { useWordForge } from '@/components/providers/WordForgeProvider';
-import { Badge, Button, Card } from '@/components/ui/primitives';
+import { Button, Card } from '@/components/ui/primitives';
 import {
   exportAllData,
   importCustomBarronsJson,
   importStudyBundle,
-  resetAllProgress,
   updateSettings,
 } from '@/lib/db';
 import type { ExplanationLanguage, ThemePreference } from '@/types/vocab';
 
 export function SettingsView() {
-  const { words, vocabSource, settings } = useWordForge();
+  const { words, settings } = useWordForge();
+  const { user, resetUserProgress } = useAuth();
   const [statusMessage, setStatusMessage] = useState<{
     tone: 'success' | 'error';
     text: string;
   } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   const backupInputRef = useRef<HTMLInputElement>(null);
   const vocabInputRef = useRef<HTMLInputElement>(null);
@@ -60,10 +62,7 @@ export function SettingsView() {
     try {
       const parsed = JSON.parse(await file.text());
       const summary = await importStudyBundle(parsed, { notifySync: true });
-      showToast(
-        'success',
-        `Restored ${summary.progressCount} words and ${summary.reviewCount} reviews.`
-      );
+      showToast('success', `Restored ${summary.progressCount} words.`);
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Import failed.');
     } finally {
@@ -77,9 +76,9 @@ export function SettingsView() {
     try {
       const parsed = JSON.parse(await file.text());
       const result = await importCustomBarronsJson(parsed, words);
-      showToast('success', `Updated ${result.matched} words, added ${result.added}.`);
+      showToast('success', `Updated ${result.matched}, added ${result.added}.`);
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Vocabulary import failed.');
+      showToast('error', err instanceof Error ? err.message : 'Import failed.');
     } finally {
       e.target.value = '';
     }
@@ -95,21 +94,22 @@ export function SettingsView() {
   };
 
   const handleReset = async () => {
-    await resetAllProgress();
+    setResetting(true);
+    const res = await resetUserProgress();
+    setResetting(false);
     setConfirmReset(false);
-    showToast('success', 'Local study progress cleared.');
+    if (res.ok) {
+      showToast('success', user ? 'All cloud & local progress reset.' : 'Progress reset.');
+    } else {
+      showToast('error', res.error || 'Reset failed.');
+    }
   };
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <div className="flex items-center justify-between">
-        <h1 className="font-editorial text-2xl font-semibold tracking-tight sm:text-3xl">
-          Settings
-        </h1>
-        <Badge tone={vocabSource === 'mongodb' ? 'emerald' : 'neutral'}>
-          {words.length} words · {vocabSource === 'mongodb' ? 'MongoDB' : 'Offline'}
-        </Badge>
-      </div>
+      <h1 className="font-editorial text-2xl font-semibold tracking-tight sm:text-3xl">
+        Settings
+      </h1>
 
       {statusMessage && (
         <div
@@ -224,7 +224,7 @@ export function SettingsView() {
         </div>
 
         <label className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-3.5 text-sm cursor-pointer">
-          <span className="font-medium">Show IPA Pronunciation</span>
+          <span className="font-medium">IPA Pronunciation</span>
           <input
             type="checkbox"
             checked={settings.showPronunciation}
@@ -236,11 +236,11 @@ export function SettingsView() {
 
       {/* Backup & Import */}
       <Card className="p-5 space-y-3">
-        <h2 className="text-sm font-semibold">Backup &amp; Import</h2>
+        <h2 className="text-sm font-semibold">Data</h2>
         <div className="grid gap-2.5 sm:grid-cols-3">
           <Button variant="primary" className="w-full" onClick={() => void handleExport()}>
             <Download className="h-4 w-4" />
-            Export JSON
+            Export
           </Button>
 
           <Button
@@ -277,12 +277,12 @@ export function SettingsView() {
         </div>
       </Card>
 
-      {/* Reset */}
+      {/* Reset Overall Progress */}
       <Card className="border-rose-200/80 p-5 dark:border-rose-900/50">
         {!confirmReset ? (
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <span className="text-sm font-semibold text-rose-700 dark:text-rose-400">
-              Reset Local Progress
+              Reset Overall Progress
             </span>
             <Button variant="outline" size="sm" onClick={() => setConfirmReset(true)}>
               <RotateCcw className="h-3.5 w-3.5" />
@@ -292,11 +292,16 @@ export function SettingsView() {
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs font-medium text-rose-700 dark:text-rose-300">
-              Erase all local progress?
+              {user ? 'Reset all cloud & local progress?' : 'Reset all progress?'}
             </span>
             <div className="flex gap-2">
-              <Button variant="danger" size="sm" onClick={() => void handleReset()}>
-                Confirm Reset
+              <Button
+                variant="danger"
+                size="sm"
+                disabled={resetting}
+                onClick={() => void handleReset()}
+              >
+                {resetting ? 'Resetting...' : 'Confirm Reset'}
               </Button>
               <Button variant="secondary" size="sm" onClick={() => setConfirmReset(false)}>
                 Cancel
